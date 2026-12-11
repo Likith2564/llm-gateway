@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway: architecture and benchmarks</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #ffffff; --card: #f5f5f7; --link: #0a66c2; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f5f5f7; --muted: #a1a1a6; --bg: #111113; --card: #1c1c1f; --link: #6cb6ff; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 20px 80px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.25rem; margin: 40px 0 12px; }
+  p { margin: 8px 0; }
+  .muted { color: var(--muted); }
+  a { color: var(--link); }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+  .links a { background: var(--card); padding: 8px 14px; border-radius: 8px; text-decoration: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .grid a { background: var(--card); padding: 12px 14px; border-radius: 8px; text-decoration: none; }
+  .grid span { display: block; color: var(--muted); font-size: 0.875rem; }
+  figure { margin: 16px 0; }
+  figure img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--card); }
+  figcaption { color: var(--muted); font-size: 0.875rem; margin-top: 6px; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 600px) { .shots { grid-template-columns: 1fr; } }
+  ul { padding-left: 20px; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LLM Gateway</h1>
+  <p>A self-hostable TypeScript proxy between apps and LLM providers. One OpenAI-compatible endpoint; the gateway handles routing, per-tenant rate limits and budgets, provider failover, caching, and off-path request logging.</p>
+  <p class="muted">Status: v1 complete. Benchmarks were run on one laptop, with the load generator on the same machine as the gateway.</p>
+
+  <div class="links">
+    <a href="https://github.com/Likith2564/llm-gateway">Source on GitHub</a>
+    <a href="https://github.com/Likith2564/llm-gateway/blob/main/README.md">README</a>
+    <a href="https://github.com/Likith2564/llm-gateway/blob/main/BENCHMARKS.md">Benchmarks write-up</a>
+  </div>
+
+  <h2>Architecture</h2>
+  <p>The whole v1 system, with an explorable diagram.</p>
+  <div class="links">
+    <a href="architecture/architecture.html">Explorable architecture diagram</a>
+    <a href="architecture/README.md">Architecture notes</a>
+  </div>
+  <figure>
+    <img src="architecture/architecture.png" alt="LLM Gateway architecture diagram">
+    <figcaption>Architecture as built.</figcaption>
+  </figure>
+
+  <h2>Dashboard</h2>
+  <p>A read-only Next.js page: p50/p95 latency, spend by tenant, cache and error rates, from rollup tables.</p>
+  <div class="shots">
+    <figure>
+      <img src="dashboard/screens/overview-1280-light.png" alt="Dashboard overview, light theme">
+      <figcaption>Overview, light theme.</figcaption>
+    </figure>
+    <figure>
+      <img src="dashboard/screens/overview-1280-dark.png" alt="Dashboard overview, dark theme">
+      <figcaption>Overview, dark theme.</figcaption>
+    </figure>
+  </div>
+  <div class="links">
+    <a href="dashboard/rollups.html">Rollups diagram</a>
+    <a href="dashboard/README.md">Dashboard notes</a>
+  </div>
+
+  <h2>Subsystems</h2>
+  <p>Each part has a notes file and a diagram drawn from the code as built.</p>
+  <div class="grid">
+    <a href="gateway/chat-passthrough.html">Gateway<span>Streaming passthrough</span></a>
+    <a href="providers/providers.html">Providers<span>Routing and stream translation</span></a>
+    <a href="mock-provider/mock-provider.html">Mock provider<span>Stand-in for tests and benchmarks</span></a>
+    <a href="auth/api-key-check.html">Auth<span>Hashed API keys per tenant</span></a>
+    <a href="rate-limiter/token-bucket.html">Rate limiter<span>Token buckets in Redis Lua</span></a>
+    <a href="budgets/budget-flow.html">Budgets<span>Reserve, settle, refuse with 402</span></a>
+    <a href="cache/cache-flow.html">Cache<span>Exact-match, single upstream call per burst</span></a>
+    <a href="semantic-cache/semantic-flow.html">Semantic cache<span>Off by default</span></a>
+    <a href="resilience/breaker.html">Circuit breaker<span>Shared through Redis</span></a>
+    <a href="resilience/request-attempts.html">Retries and fallback<span>Per-phase timeouts</span></a>
+    <a href="request-log/request-log.html">Request log<span>Redis stream to Postgres</span></a>
+    <a href="benchmarks/benchmarks.html">Benchmarks<span>Method and results</span></a>
+    <a href="benchmarks/cluster.html">Cluster benchmark<span>1 vs 3 instances</span></a>
+  </div>
+
+  <h2>Measured</h2>
+  <ul>
+    <li>Gateway overhead: 1.4 ms p50 / 2.1 ms p95, non-streamed, against an instant mock.</li>
+    <li>Steady load at 1200 req/s: 0 failures in 216,003 requests.</li>
+    <li>Correctness: 0 over the rate limit, 0 over the budget cap, across 10 runs with Redis restarted mid-run.</li>
+    <li>Fallback chain with primary provider down: 100.00% non-streamed, 99.33% streamed.</li>
+    <li>Exact-match cache hit rate 96.70%; hits 1.1 ms p50 against 403.5 ms for a miss.</li>
+    <li>Semantic cache: no threshold stayed under 1% wrong answers, so it stays off by default.</li>
+  </ul>
+  <p class="muted">Full method, conditions and the runs that were discarded: <a href="https://github.com/Likith2564/llm-gateway/blob/main/BENCHMARKS.md">BENCHMARKS.md</a>.</p>
+</main>
+</body>
+</html>
